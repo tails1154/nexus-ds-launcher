@@ -42,7 +42,7 @@ static int download(void) {
     if (length) sscanf(length + 15, "%d", &content_length);
     FILE *out = fopen("/nexus.nds", "wb");
     if (!out) { closesocket(fd); return 0; }
-    int received = 0;
+    int received = 0, last_percent = -1;
     if (used > body_offset) { int n = used - body_offset; fwrite(header + body_offset, 1, n, out); received += n; }
     char buffer[CHUNK];
     while (1) {
@@ -51,9 +51,15 @@ static int download(void) {
         if (n < 0) { fclose(out); closesocket(fd); remove("/nexus.nds"); return 0; }
         fwrite(buffer, 1, n, out); received += n;
         char progress[64];
-        if (content_length > 0) snprintf(progress, sizeof(progress), "%d%%  %d / %d KB", received * 100 / content_length, received / 1024, content_length / 1024);
+        int percent = content_length > 0 ? received * 100 / content_length : -1;
+        if (content_length > 0 && percent == last_percent) { swiWaitForVBlank(); continue; }
+        last_percent = percent;
+        if (content_length > 0) snprintf(progress, sizeof(progress), "%d%%  %d / %d KB", percent, received / 1024, content_length / 1024);
         else snprintf(progress, sizeof(progress), "%d KB received", received / 1024);
-        screen("DOWNLOADING /nexus.nds", progress);
+        consoleSelect(&top);
+        top.cursorX = 0;
+        top.cursorY = 5;
+        printf("%-31s", progress);
         swiWaitForVBlank();
     }
     fclose(out); closesocket(fd); return received > 0;
