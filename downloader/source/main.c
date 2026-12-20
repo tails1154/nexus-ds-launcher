@@ -74,12 +74,16 @@ int main(void) {
     if (!fatInitDefault()) { screen("ERROR", "SD card filesystem unavailable."); while (1) swiWaitForVBlank(); }
     if (!Wifi_InitDefault(WFC_CONNECT)) { screen("ERROR", "Wi-Fi initialization failed.\nCheck firmware settings."); while (1) swiWaitForVBlank(); }
     screen("CONNECTING", "tails1154.com:9782");
-    screen("DOWNLOADING FILE 1/2", "Fetching /nexus.nds...");
+    screen("DOWNLOADING FILE 1/3", "Fetching /nexus.nds...");
     int ok = download_file("/nexus.nds", "/nexus.nds");
     if (ok) {
-        screen("DOWNLOADING FILE 2/2", "Fetching /moonshl2.nds...");
+        screen("DOWNLOADING FILE 2/3", "Fetching /moonshl2.nds...");
         ok = download_file("/moonshl2.nds", "/moonshl2.nds");
     }
-    screen(ok ? "UPDATE COMPLETE" : "UPDATE FAILED", ok ? "/nexus.nds and /moonshl2.nds\nsaved to the SD card.\nPress START to exit." : "A required file failed.\nPress START to exit.");
+    if (ok) {
+        screen("DOWNLOADING FILE 3/3", "Fetching nds-bootstrap...");
+        ok = download_file("/nds-bootstrap-hb-release.nds", "/_nds/nds-bootstrap-hb-release.nds");
+    }
+    screen(ok ? "UPDATE COMPLETE" : "UPDATE FAILED", ok ? "NEXUS, MoonShell, and nds-bootstrap\nsaved to the SD card.\nPress START to exit." : "A required file failed.\nPress START to exit.");
     while (1) { scanKeys(); if (keysDown() & KEY_START) return 0; swiWaitForVBlank(); }
 }
