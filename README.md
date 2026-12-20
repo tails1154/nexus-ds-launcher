@@ -10,7 +10,7 @@ make
 
 Outputs:
 
-- `nexus_launcher.nds` — graphic DPG library UI, browsing `/Videos/*.dpg`.
+- `nexus_launcher.nds` — graphic recursive library UI, browsing `/roms/**/*.nds` and `/Videos/**/*.dpg`.
 - `nexus_downloader.nds` — downloads `http://tails1154.com:9782/nexus.nds` to `/nexus.nds`.
 
-MoonShell 2.10 does not accept a DPG path through NDS command-line arguments, so the launcher currently provides the selected-file handoff screen and leaves playback to MoonShell’s file browser. The next step for true one-button playback is a MoonShell-specific integration or a small DPG player built into NEXUS.
+For `.nds` entries, the launcher writes `/_nds/nds-bootstrap.ini` with the selected `fat:/roms/...` path. TwilightMenu++ uses a GPL `runNdsFile()` loader/boot-stub to perform the final handoff to `/_nds/nds-bootstrap-hb-release.nds`; this prototype has not vendored that loader yet. DPG entries are handed off to MoonShell 2.10, which does not accept a DPG path through NDS command-line arguments.

@@ -133,7 +133,7 @@ int main(void) {
             printf("LOAD HANDOFF\n\nSelected:\n%s\n\n", entry_count ? entries[selected] : "(none)");
             if (entry_count && is_nds_path(entries[selected])) {
                 printf("Preparing nds-bootstrap...\n\n");
-                if (prepare_bootstrap(entries[selected])) printf("Config written to:\n/_nds/nds-bootstrap.ini\n\nLaunch nds-bootstrap.nds\nfrom your flashcart menu.\n");
+                if (prepare_bootstrap(entries[selected])) printf("Config written to:\n/_nds/nds-bootstrap.ini\n\nPlace nds-bootstrap-hb-release.nds\nin /_nds/ and launch it.\n");
                 else printf("Could not write bootstrap config.\n");
             } else {
                 printf("MoonShell 2.10 is the DPG player.\nLaunch moonshl2.nds from your\nflashcart menu, then open this file.\n");
