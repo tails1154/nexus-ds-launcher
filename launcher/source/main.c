@@ -3,8 +3,9 @@
 #include <dirent.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 
-#define MAX_VIDEOS 32
+#define MAX_ENTRIES 64
 #define WHITE RGB15(31,31,31)
 #define MUTED RGB15(15,18,27)
 #define BG RGB15(3,5,12)
@@ -12,8 +13,8 @@
 #define PINK RGB15(31,5,20)
 
 static PrintConsole bottom;
-static char videos[MAX_VIDEOS][128];
-static int video_count, selected;
+static char entries[MAX_ENTRIES][256];
+static int entry_count, selected;
 
 static void rect(int x, int y, int w, int h, u16 color) {
     u16 *vram = BG_GFX;
@@ -35,7 +36,7 @@ static void draw_ui(void) {
     rect(42, 27, 190, 2, CYAN);
     rect(42, 33, 145, 2, WHITE);
     rect(42, 41, 175, 2, MUTED);
-    for (int i = 0; i < video_count && i < 4; i++) {
+    for (int i = 0; i < entry_count && i < 4; i++) {
         int y = 72 + i * 25;
         u16 color = i == selected ? PINK : RGB15(8,11,22);
         rect(12, y, 232, 20, color);
@@ -43,32 +44,64 @@ static void draw_ui(void) {
         line(38, y + 6, 170, i == selected ? WHITE : MUTED);
         line(38, y + 12, 110, i == selected ? RGB15(24,24,24) : MUTED);
     }
-    if (!video_count) {
+    if (!entry_count) {
         rect(12, 78, 232, 28, RGB15(8,11,22));
         line(24, 88, 145, MUTED);
         line(24, 96, 92, MUTED);
     }
 }
 
-static int is_dpg(const char *name) {
+static int is_supported(const char *name) {
     size_t n = strlen(name);
-    return n > 4 && (name[n-4] == '.' || name[n-4] == '.') &&
-        (name[n-3] == 'd' || name[n-3] == 'D') &&
+    if (n < 4 || name[n-4] != '.') return 0;
+    return (((name[n-3] == 'd' || name[n-3] == 'D') &&
         (name[n-2] == 'p' || name[n-2] == 'P') &&
-        (name[n-1] == 'g' || name[n-1] == 'G');
+        (name[n-1] == 'g' || name[n-1] == 'G')) ||
+        ((name[n-3] == 'n' || name[n-3] == 'N') &&
+         (name[n-2] == 'd' || name[n-2] == 'D') &&
+         (name[n-1] == 's' || name[n-1] == 'S')));
 }
 
-static void scan_videos(void) {
-    video_count = 0;
-    DIR *dir = opendir("/Videos");
-    if (!dir) dir = opendir("/");
+static void scan_folder(const char *path, int depth) {
+    if (depth > 8 || entry_count >= MAX_ENTRIES) return;
+    DIR *dir = opendir(path);
     if (!dir) return;
     struct dirent *entry;
-    while ((entry = readdir(dir)) && video_count < MAX_VIDEOS) {
-        if (entry->d_name[0] == '.' || !is_dpg(entry->d_name)) continue;
-        snprintf(videos[video_count++], sizeof(videos[0]), "/Videos/%s", entry->d_name);
+    while ((entry = readdir(dir)) && entry_count < MAX_ENTRIES) {
+        if (entry->d_name[0] == '.') continue;
+        char full[256];
+        snprintf(full, sizeof(full), "%s/%s", path, entry->d_name);
+        DIR *child = opendir(full);
+        if (child) {
+            closedir(child);
+            scan_folder(full, depth + 1);
+        } else if (is_supported(entry->d_name)) {
+            strncpy(entries[entry_count], full, sizeof(entries[0]) - 1);
+            entries[entry_count][sizeof(entries[0]) - 1] = 0;
+            entry_count++;
+        }
     }
     closedir(dir);
+}
+
+static void scan_entries(void) {
+    entry_count = 0;
+    scan_folder("/roms", 0);
+    scan_folder("/Videos", 0);
+}
+
+static int is_nds_path(const char *path) {
+    size_t n = strlen(path);
+    return n > 4 && path[n-4] == '.' && path[n-3] == 'n' && path[n-2] == 'd' && path[n-1] == 's';
+}
+
+static int prepare_bootstrap(const char *rom) {
+    mkdir("/_nds", 0777);
+    FILE *cfg = fopen("/_nds/nds-bootstrap.ini", "wb");
+    if (!cfg) return 0;
+    fprintf(cfg, "[NDS-BOOTSTRAP]\nNDS_PATH = fat:%s\nSAV_PATH = fat:%s.sav\nDEBUG = 0\n", rom, rom);
+    fclose(cfg);
+    return 1;
 }
 
 int main(void) {
@@ -79,26 +112,33 @@ int main(void) {
     consoleInit(&bottom, 0, BgType_Text4bpp, BgSize_T_256x256, 31, 0, false, true);
     consoleSelect(&bottom);
     fatInitDefault();
-    scan_videos();
+    scan_entries();
 
     while (1) {
         draw_ui();
         consoleSelect(&bottom);
         consoleClear();
         printf("NEXUS // MEDIA SHELL\n\n");
-        printf("DPG LIBRARY   %02d FILE%s\n\n", video_count, video_count == 1 ? "" : "S");
-        for (int i = 0; i < video_count && i < 4; i++)
-            printf("%c %d  %.27s\n", i == selected ? '>' : ' ', i + 1, videos[i] + (strncmp(videos[i], "/Videos/", 8) == 0 ? 8 : 1));
-        printf("\nA  OPEN IN MOONSHELL\nB  RESCAN SD\nSTART  EXIT\n");
+        printf("ROM / DPG LIBRARY   %02d FILE%s\n\n", entry_count, entry_count == 1 ? "" : "S");
+        for (int i = 0; i < entry_count && i < 4; i++)
+            printf("%c %d  %.27s\n", i == selected ? '>' : ' ', i + 1, entries[i]);
+        printf("\nA  OPEN / LOAD\nB  RESCAN SD\nSTART  EXIT\n");
         scanKeys();
         int keys = keysDown();
-        if (keys & KEY_UP) { if (video_count) selected = (selected + video_count - 1) % video_count; }
-        if (keys & KEY_DOWN) { if (video_count) selected = (selected + 1) % video_count; }
-        if (keys & KEY_B) { scan_videos(); selected = 0; }
+        if (keys & KEY_UP) { if (entry_count) selected = (selected + entry_count - 1) % entry_count; }
+        if (keys & KEY_DOWN) { if (entry_count) selected = (selected + 1) % entry_count; }
+        if (keys & KEY_B) { scan_entries(); selected = 0; }
         if (keys & KEY_A) {
             consoleClear();
-            printf("MOONSHELL HANDOFF\n\nSelected:\n%s\n\n", video_count ? videos[selected] : "(none)");
-            printf("MoonShell 2.10 is the DPG player.\nLaunch moonshl2.nds from your\nflashcart menu, then open this file.\n\nB returns to NEXUS.\n");
+            printf("LOAD HANDOFF\n\nSelected:\n%s\n\n", entry_count ? entries[selected] : "(none)");
+            if (entry_count && is_nds_path(entries[selected])) {
+                printf("Preparing nds-bootstrap...\n\n");
+                if (prepare_bootstrap(entries[selected])) printf("Config written to:\n/_nds/nds-bootstrap.ini\n\nLaunch nds-bootstrap.nds\nfrom your flashcart menu.\n");
+                else printf("Could not write bootstrap config.\n");
+            } else {
+                printf("MoonShell 2.10 is the DPG player.\nLaunch moonshl2.nds from your\nflashcart menu, then open this file.\n");
+            }
+            printf("\nB returns to NEXUS.\n");
             while (1) { scanKeys(); if (keysDown() & KEY_B) break; swiWaitForVBlank(); }
         }
         if (keys & KEY_START) break;
