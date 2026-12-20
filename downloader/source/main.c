@@ -21,14 +21,15 @@ static void screen(const char *title, const char *detail) {
 
 static int recv_some(int fd, char *buf, int cap) { return recv(fd, buf, cap, 0); }
 
-static int download(void) {
+static int download_file(const char *path, const char *output) {
     struct sockaddr_in addr;
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return 0;
     memset(&addr, 0, sizeof(addr)); addr.sin_family = AF_INET; addr.sin_port = htons(PORT);
     if (!inet_aton("104.56.60.214", &addr.sin_addr) || connect(fd, (struct sockaddr *)&addr, sizeof(addr)) < 0) { closesocket(fd); return 0; }
-    const char request[] = "GET /nexus.nds HTTP/1.1\r\nHost: tails1154.com\r\nConnection: close\r\nUser-Agent: NEXUS-DS\r\n\r\n";
-    if (send(fd, request, sizeof(request) - 1, 0) < 0) { closesocket(fd); return 0; }
+    char request[256];
+    snprintf(request, sizeof(request), "GET %s HTTP/1.1\r\nHost: tails1154.com\r\nConnection: close\r\nUser-Agent: NEXUS-DS\r\n\r\n", path);
+    if (send(fd, request, strlen(request), 0) < 0) { closesocket(fd); return 0; }
     char header[8192]; int used = 0, body_offset = -1, content_length = -1;
     while (used < (int)sizeof(header) - 1 && body_offset < 0) {
         int n = recv_some(fd, header + used, sizeof(header) - 1 - used);
@@ -40,7 +41,7 @@ static int download(void) {
     if (strncmp(header, "HTTP/1.1 200", 12) && strncmp(header, "HTTP/1.0 200", 12)) { closesocket(fd); return 0; }
     char *length = strstr(header, "Content-Length:");
     if (length) sscanf(length + 15, "%d", &content_length);
-    FILE *out = fopen("/nexus.nds", "wb");
+    FILE *out = fopen(output, "wb");
     if (!out) { closesocket(fd); return 0; }
     int received = 0, last_percent = -1;
     if (used > body_offset) { int n = used - body_offset; fwrite(header + body_offset, 1, n, out); received += n; }
@@ -48,7 +49,7 @@ static int download(void) {
     while (1) {
         int n = recv_some(fd, buffer, sizeof(buffer));
         if (n == 0) break;
-        if (n < 0) { fclose(out); closesocket(fd); remove("/nexus.nds"); return 0; }
+        if (n < 0) { fclose(out); closesocket(fd); remove(output); return 0; }
         fwrite(buffer, 1, n, out); received += n;
         char progress[64];
         int percent = content_length > 0 ? received * 100 / content_length : -1;
@@ -73,7 +74,12 @@ int main(void) {
     if (!fatInitDefault()) { screen("ERROR", "SD card filesystem unavailable."); while (1) swiWaitForVBlank(); }
     if (!Wifi_InitDefault(WFC_CONNECT)) { screen("ERROR", "Wi-Fi initialization failed.\nCheck firmware settings."); while (1) swiWaitForVBlank(); }
     screen("CONNECTING", "tails1154.com:9782");
-    int ok = download();
-    screen(ok ? "UPDATE COMPLETE" : "UPDATE FAILED", ok ? "/nexus.nds saved to the SD card.\nPress START to exit." : "No file was written.\nPress START to exit.");
+    screen("DOWNLOADING FILE 1/2", "Fetching /nexus.nds...");
+    int ok = download_file("/nexus.nds", "/nexus.nds");
+    if (ok) {
+        screen("DOWNLOADING FILE 2/2", "Fetching /moonshl2.nds...");
+        ok = download_file("/moonshl2.nds", "/moonshl2.nds");
+    }
+    screen(ok ? "UPDATE COMPLETE" : "UPDATE FAILED", ok ? "/nexus.nds and /moonshl2.nds\nsaved to the SD card.\nPress START to exit." : "A required file failed.\nPress START to exit.");
     while (1) { scanKeys(); if (keysDown() & KEY_START) return 0; swiWaitForVBlank(); }
 }
