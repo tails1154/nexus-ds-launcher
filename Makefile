@@ -31,11 +31,11 @@ build/launcher.elf: build/launcher.o
 build/downloader.elf: build/downloader.o
 	$(LD) -o $@ $^ $(LDFLAGS) -Wl,--start-group -ldswifi9 -lnds9 -lc -Wl,--end-group -Wl,-Map,build/downloader.map
 
-nexus_launcher.nds: build/launcher.elf
-	$(BLOCKSDS)/tools/ndstool/ndstool -c $@ -7 $(ARM7) -9 $< -b /home/tails1154/ytds/icon.bmp "NEXUS;DPG launcher;tails1154"
+nexus_launcher.nds: build/launcher.elf icon-launcher.bmp
+	$(BLOCKSDS)/tools/ndstool/ndstool -c $@ -7 $(ARM7) -9 $< -b icon-launcher.bmp "NEXUS;DPG launcher;tails1154"
 
-nexus_downloader.nds: build/downloader.elf
-	$(BLOCKSDS)/tools/ndstool/ndstool -c $@ -7 $(ARM7) -9 $< -b /home/tails1154/ytds/icon.bmp "NEXUS UPDATE;Downloader;tails1154"
+nexus_downloader.nds: build/downloader.elf icon-downloader.bmp
+	$(BLOCKSDS)/tools/ndstool/ndstool -c $@ -7 $(ARM7) -9 $< -b icon-downloader.bmp "NEXUS UPDATE;Downloader;tails1154"
 
 clean:
 	rm -rf build nexus_launcher.nds nexus_downloader.nds
